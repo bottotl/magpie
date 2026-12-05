@@ -9708,6 +9708,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				f.Flush()
 			}
 		}
+		if sniff.terminalFrame {
+			break
+		}
 		if err != nil {
 			rerr = err
 			break

@@ -23,6 +23,10 @@ type usageSniffer struct {
 	// ended: the stream's last event went by (message_stop, [DONE],
 	// response.completed …) or an error that ends it
 	ended bool
+	// A named SSE event can precede its payload by several reads. Only a
+	// completed protocol terminal frame lets the native copier stop early.
+	terminalPayload bool
+	terminalFrame   bool
 	// failed: what an explicit error event said; a terminal event can end
 	// the stream successfully or with a failure despite its HTTP 200.
 	failed string
@@ -87,6 +91,7 @@ func (s *usageSniffer) write(b []byte) {
 func (s *usageSniffer) line(line []byte) {
 	if len(line) == 0 {
 		s.flushEvent()
+		s.terminalFrame = s.terminalFrame || s.terminalPayload
 		return
 	}
 	if s.probe != nil && bytes.HasPrefix(line, []byte("event:")) {
@@ -132,6 +137,7 @@ func (s *usageSniffer) parse(b []byte) {
 		s.probe.see(b)
 	}
 	if s.sse && string(b) == "[DONE]" {
+		s.terminalPayload = s.proto == provider.Chat
 		s.ended = true
 		return
 	}
@@ -146,6 +152,7 @@ func (s *usageSniffer) parse(b []byte) {
 		switch {
 		case lastEvent(t.Type):
 			s.ended = true
+			s.terminalPayload = s.proto == provider.Responses && (t.Type == "response.completed" || t.Type == "response.failed" || t.Type == "response.incomplete")
 		case t.Type == "":
 			s.ended = s.ended || t.Error != nil // a Chat stream's error
 		}
